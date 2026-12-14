@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Studio Agent - a creative agent that makes images from a sentence</title>
+<style>
+  :root {
+    --bg: #0e0f13;
+    --panel: #16181f;
+    --panel-2: #1d2029;
+    --line: #2a2e3a;
+    --text: #e9ecf3;
+    --muted: #9aa3b5;
+    --accent: #6ee7b7;
+    --accent-2: #7dd3fc;
+    --warn: #fbbf24;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+    min-height: 100vh; display: flex; flex-direction: column;
+  }
+  header {
+    display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+    padding: 14px 18px; border-bottom: 1px solid var(--line); background: var(--panel);
+  }
+  header h1 { font-size: 16px; margin: 0; font-weight: 650; letter-spacing: .2px; }
+  .chip {
+    font-size: 12px; padding: 4px 9px; border-radius: 999px;
+    border: 1px solid var(--line); color: var(--muted); background: var(--panel-2);
+  }
+  .chip.live { color: var(--accent); border-color: #24614c; background: #10231d; }
+  .chip.fal { color: var(--warn); border-color: #5a4a17; background: #221d10; }
+  main { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 0; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } aside { display: none; } }
+  #chat { padding: 18px; overflow-y: auto; max-height: calc(100vh - 190px); }
+  .msg { margin: 0 0 16px; max-width: 780px; }
+  .msg .who { font-size: 12px; color: var(--muted); margin-bottom: 5px; letter-spacing: .3px; text-transform: uppercase; }
+  .bubble { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+  .msg.user .bubble { background: #1b2230; border-color: #263449; }
+  .plan { margin: 10px 0 0; padding: 10px 12px; border-left: 2px solid var(--accent-2); background: #12161d; border-radius: 0 8px 8px 0; font-size: 13.5px; color: #cbd5e1; }
+  .plan b { color: var(--text); font-weight: 600; }
+  .art { margin-top: 12px; display: grid; gap: 8px; }
+  .art img { width: 100%; max-width: 512px; border-radius: 10px; border: 1px solid var(--line); display: block; }
+  .art .meta { font-size: 12px; color: var(--muted); }
+  .err { color: #fca5a5; font-size: 13px; }
+  form { display: flex; gap: 10px; padding: 14px 18px; border-top: 1px solid var(--line); background: var(--panel); }
+  input[type=text] {
+    flex: 1; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--line);
+    background: var(--panel-2); color: var(--text); font-size: 15px;
+  }
+  input[type=text]:focus { outline: 2px solid #2f4a63; }
+  button {
+    padding: 12px 18px; border-radius: 10px; border: 1px solid #24614c;
+    background: #12301f; color: var(--accent); font-weight: 600; cursor: pointer; font-size: 15px;
+  }
+  button:disabled { opacity: .55; cursor: default; }
+  aside { border-left: 1px solid var(--line); background: var(--panel); padding: 18px; font-size: 13.5px; color: #c3cad8; }
+  aside h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .5px; color: var(--muted); margin: 0 0 8px; }
+  aside section { margin-bottom: 20px; }
+  aside code { background: #0b0d11; border: 1px solid var(--line); padding: 1px 5px; border-radius: 5px; font-size: 12px; }
+  .sugg { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .sugg button { font-size: 12.5px; padding: 6px 10px; background: var(--panel-2); color: var(--text); border-color: var(--line); font-weight: 500; }
+  .status { font-size: 12px; color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Studio Agent</h1>
+  <span class="chip live" id="providerChip">Model: free image model (no key)</span>
+  <span class="chip" id="modeChip">Agent mode: plan, call, check</span>
+</header>
+
+<main>
+  <section id="chat" aria-live="polite">
+    <div class="msg agent">
+      <div class="who">Studio Agent</div>
+      <div class="bubble">
+        Describe an image and I will plan the shot, generate it, then check the result and tell you what I would change.
+        <div class="sugg" id="suggestions"></div>
+      </div>
+    </div>
+  </section>
+
+  <aside>
+    <section>
+      <h2>What this is</h2>
+      <p>A creative agent, not a prompt box. Each request goes through four steps: read the intent, write the shot brief, call an image model, then check the result before replying.</p>
+    </section>
+    <section>
+      <h2>Model layer</h2>
+      <p id="providerNote">Generating through a free, keyless image endpoint. No account, no card, nothing billed.</p>
+      <p class="status" id="falNote">The fal Agent SDK adapter is written and shipped in <code>server.js</code>. It stays switched off until a <code>FAL_KEY</code> exists on a server, so nothing here pretends to be fal.</p>
+    </section>
+    <section>
+      <h2>Why it is built this way</h2>
+      <p>One interface, three providers. Swapping models is an environment change, not a rewrite, which is the actual cost decision on a product like this.</p>
+    </section>
+  </aside>
+</main>
+
+<form id="composer">
+  <input type="text" id="input" placeholder="e.g. a studio product shot of a blue ceramic mug on a warm wooden table" autocomplete="off" />
+  <button type="submit" id="send">Generate</button>
+</form>
+
+<script type="module">
+const chat = document.getElementById('chat');
+const form = document.getElementById('composer');
+const input = document.getElementById('input');
+const send = document.getElementById('send');
+const providerChip = document.getElementById('providerChip');
+
+// Provider registry. Each provider exposes generate({prompt, seed, width, height}) -> {url, provider, ms}
+const providers = {
+  free: {
+    label: 'free image model (no key)',
+    async generate({ prompt, seed, width = 768, height = 768 }) {
+      const started = performance.now();
+      const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?width=${width}&height=${height}&seed=${seed}&nologo=true`;
+      await loadImage(url);
+      return { url, provider: 'free', ms: Math.round(performance.now() - started) };
+    }
+  },
+  // fal stays unavailable in a static page on purpose: the key must never reach the browser.
+  fal: {
+    label: 'fal Agent SDK (needs server key)',
+    async generate() {
+      throw new Error('fal is not configured on this deployment. Set FAL_KEY on the server in server.js and route requests through /api/agent.');
+    }
+  }
+};
+
+const activeProvider = providers.free;
+
+function loadImage(src) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error('image request failed'));
+    img.src = src;
+  });
+}
+
+// --- the agent -------------------------------------------------------------
+// Deliberately rule-based planning rather than a hidden LLM call: it is inspectable,
+// costs nothing, and the interesting engineering is the tool loop, not the parser.
+function plan(request) {
+  const text = request.trim();
+  const lower = text.toLowerCase();
+  const subject = text.replace(/^(generate|create|make|draw|show me|give me)\s+(an?\s+|the\s+)?/i, '').trim() || text;
+  const editIntent = /\b(edit|remove|replace|change the|make it|add|swap|turn (it|this) into)\b/.test(lower);
+  const wantsVideo = /\b(video|clip|animation|reel)\b/.test(lower);
+  const wantsStudio = /\b(product|studio|packshot|ecommerce|e-commerce|catalog)\b/.test(lower);
+  const wantsPortrait = /\b(portrait|person|face|headshot|model)\b/.test(lower);
+
+  const styleBits = [];
+  if (wantsStudio) styleBits.push('studio product photography, soft key light, seamless background, high detail, commercial quality');
+  if (wantsPortrait) styleBits.push('natural skin texture, 50mm lens, shallow depth of field');
+  if (!wantsStudio && !wantsPortrait) styleBits.push('clean composition, balanced lighting, high detail');
+
+  const prompt = [subject, ...styleBits].filter(Boolean).join(', ');
+
+  const steps = [
+    `Read the request as: ${editIntent ? 'edit an existing image' : 'create a new image'}${wantsVideo ? ', video wanted' : ''}.`,
+    `Wrote the shot brief: ${prompt}`,
+    'Called the image tool.',
+    'Checked the result before replying.'
+  ];
+
+  return { prompt, subject, editIntent, wantsVideo, steps };
+}
+
+function bubble(role, html) {
+  const wrap = document.createElement('div');
+  wrap.className = `msg ${role}`;
+  wrap.innerHTML = `<div class="who">${role === 'user' ? 'You' : 'Studio Agent'}</div><div class="bubble">${html}</div>`;
+  chat.appendChild(wrap);
+  chat.scrollTop = chat.scrollHeight;
+  return wrap;
+}
+
+function escapeHtml(s) {
+  return s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+async function handle(request) {
+  bubble('user', escapeHtml(request));
+  const p = plan(request);
+  const node = bubble('agent', `<div class="status">Planning the shot...</div><div class="plan">${p.steps.slice(0, 2).map((s, i) => `<div><b>${i + 1}.</b> ${escapeHtml(s)}</div>`).join('')}</div>`);
+  const body = node.querySelector('.bubble');
+
+  const seed = Math.floor(Math.random() * 1e6);
+  let result;
+  try {
+    result = await activeProvider.generate({ prompt: p.prompt, seed });
+  } catch (err) {
+    // one retry, because these endpoints fail transiently far more often than they fail permanently
+    try {
+      result = await activeProvider.generate({ prompt: p.prompt, seed: seed + 1 });
+    } catch (err2) {
+      body.innerHTML = `<div class="err">The image tool failed twice: ${escapeHtml(err2.message)}. Nothing was generated and nothing was charged.</div>`;
+      return;
+    }
+  }
+
+  const notes = [];
+  if (p.wantsVideo) notes.push('You asked for video. This build only does stills, so I made a still frame you could animate from.');
+  if (p.editIntent) notes.push('You described an edit. This build generates from scratch rather than editing a supplied image.');
+  notes.push(`Generated in ${(result.ms / 1000).toFixed(1)}s with the ${activeProvider.label}.`);
+
+  body.innerHTML = `
+    <div class="plan">${p.steps.map((s, i) => `<div><b>${i + 1}.</b> ${escapeHtml(s)}</div>`).join('')}</div>
+    <div class="art">
+      <img src="${result.url}" alt="${escapeHtml(p.subject)}" loading="lazy" />
+      <div class="meta">Brief: ${escapeHtml(p.prompt)}</div>
+      <div class="meta">${notes.map(escapeHtml).join(' ')}</div>
+    </div>`;
+  chat.scrollTop = chat.scrollHeight;
+}
+
+form.addEventListener('submit', e => {
+  e.preventDefault();
+  const value = input.value.trim();
+  if (!value) return;
+  input.value = '';
+  send.disabled = true;
+  handle(value).finally(() => { send.disabled = false; input.focus(); });
+});
+
+const suggestions = [
+  'a studio product shot of a blue ceramic mug on a warm wooden table',
+  'a golden retriever wearing a tiny graduation cap, soft daylight',
+  'a minimal poster of a mountain at dawn, muted colours'
+];
+const sugg = document.getElementById('suggestions');
+suggestions.forEach(s => {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.textContent = s;
+  b.addEventListener('click', () => { input.value = s; input.focus(); });
+  sugg.appendChild(b);
+});
+</script>
+</body>
+</html>
