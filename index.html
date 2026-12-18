@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Studio Agent - a creative agent that makes images from a sentence</title>
+<title>Studio Agent · Plan a shot from a sentence</title>
+<meta name="description" content="Build a shot brief in your browser. Refine the subject, lighting and composition before optionally requesting a still image." />
 <style>
   :root {
     --bg: #0e0f13;
@@ -14,13 +15,12 @@
     --muted: #9aa3b5;
     --accent: #6ee7b7;
     --accent-2: #7dd3fc;
-    --warn: #fbbf24;
   }
   * { box-sizing: border-box; }
   body {
     margin: 0; background: var(--bg); color: var(--text);
     font: 15px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
-    min-height: 100vh; display: flex; flex-direction: column;
+    height: 100vh; height: 100dvh; display: flex; flex-direction: column;
   }
   header {
     display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
@@ -32,10 +32,10 @@
     border: 1px solid var(--line); color: var(--muted); background: var(--panel-2);
   }
   .chip.live { color: var(--accent); border-color: #24614c; background: #10231d; }
-  .chip.fal { color: var(--warn); border-color: #5a4a17; background: #221d10; }
-  main { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 0; }
-  @media (max-width: 900px) { main { grid-template-columns: 1fr; } aside { display: none; } }
-  #chat { padding: 18px; overflow-y: auto; max-height: calc(100vh - 190px); }
+  :focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
+  main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 0; }
+  @media (max-width: 900px) { main { grid-template-columns: minmax(0, 1fr); } aside { display: none; } }
+  #chat { padding: 18px; overflow-y: auto; overflow-wrap: anywhere; }
   .msg { margin: 0 0 16px; max-width: 780px; }
   .msg .who { font-size: 12px; color: var(--muted); margin-bottom: 5px; letter-spacing: .3px; text-transform: uppercase; }
   .bubble { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
@@ -48,16 +48,16 @@
   .err { color: #fca5a5; font-size: 13px; }
   form { display: flex; gap: 10px; padding: 14px 18px; border-top: 1px solid var(--line); background: var(--panel); }
   input[type=text] {
-    flex: 1; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--line);
+    flex: 1; min-width: 0; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--line);
     background: var(--panel-2); color: var(--text); font-size: 15px;
   }
-  input[type=text]:focus { outline: 2px solid #2f4a63; }
+  .actions { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 8px; }
   button {
     padding: 12px 18px; border-radius: 10px; border: 1px solid #24614c;
     background: #12301f; color: var(--accent); font-weight: 600; cursor: pointer; font-size: 15px;
   }
-  button:disabled { opacity: .55; cursor: default; }
-  aside { border-left: 1px solid var(--line); background: var(--panel); padding: 18px; font-size: 13.5px; color: #c3cad8; }
+  button[aria-disabled=true] { opacity: .55; cursor: default; }
+  aside { overflow-y: auto; border-left: 1px solid var(--line); background: var(--panel); padding: 18px; font-size: 13.5px; color: #c3cad8; }
   aside h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .5px; color: var(--muted); margin: 0 0 8px; }
   aside section { margin-bottom: 20px; }
   aside code { background: #0b0d11; border: 1px solid var(--line); padding: 1px 5px; border-radius: 5px; font-size: 12px; }
@@ -69,16 +69,16 @@
 <body>
 <header>
   <h1>Studio Agent</h1>
-  <span class="chip live" id="providerChip">Model: free image model (no key)</span>
-  <span class="chip" id="modeChip">Agent mode: plan, call, check</span>
+  <span class="chip live" id="providerChip">Local planning</span>
+  <span class="chip" id="modeChip">Optional still images</span>
 </header>
 
 <main>
-  <section id="chat" aria-live="polite">
+  <section id="chat" role="log" aria-label="Shot plans" tabindex="0">
     <div class="msg agent">
       <div class="who">Studio Agent</div>
       <div class="bubble">
-        Describe an image and I will plan the shot, generate it, then check the result and tell you what I would change.
+        Describe an image or start with an example. Your plan stays in this tab until you choose to generate a still.
         <div class="sugg" id="suggestions"></div>
       </div>
     </div>
@@ -86,61 +86,46 @@
 
   <aside>
     <section>
-      <h2>What this is</h2>
-      <p>A creative agent, not a prompt box. Each request goes through four steps: read the intent, write the shot brief, call an image model, then check the result before replying.</p>
+      <h2>Write a brief</h2>
+      <p>Start with a subject, then add a setting and a mood. Try “studio product” for soft lighting or “portrait” for a shallow depth of field.</p>
     </section>
     <section>
-      <h2>Model layer</h2>
-      <p id="providerNote">Generating through a free, keyless image endpoint. No account, no card, nothing billed.</p>
-      <p class="status" id="falNote">The fal Agent SDK adapter is written and shipped in <code>server.js</code>. It stays switched off until a <code>FAL_KEY</code> exists on a server, so nothing here pretends to be fal.</p>
+      <h2>Review locally</h2>
+      <p>The planner uses rules on this page. Edit the brief as often as you like. Plans disappear when you reload.</p>
     </section>
     <section>
-      <h2>Why it is built this way</h2>
-      <p>One interface, three providers. Swapping models is an environment change, not a rewrite, which is the actual cost decision on a product like this.</p>
+      <h2>Optional image</h2>
+      <p>“Generate still” sends the shot prompt to Pollinations. It requires internet access. Keep sensitive details out of the prompt.</p>
+      <p class="status">The browser checks whether the image loads. Review its content yourself.</p>
     </section>
   </aside>
 </main>
 
 <form id="composer">
-  <input type="text" id="input" placeholder="e.g. a studio product shot of a blue ceramic mug on a warm wooden table" autocomplete="off" />
-  <button type="submit" id="send">Generate</button>
+  <input type="text" id="input" aria-label="Shot brief" required placeholder="e.g. a studio product shot of a blue ceramic mug on a warm wooden table" autocomplete="off" />
+  <button type="submit" id="send">Plan shot</button>
 </form>
 
 <script type="module">
 const chat = document.getElementById('chat');
 const form = document.getElementById('composer');
 const input = document.getElementById('input');
-const send = document.getElementById('send');
-const providerChip = document.getElementById('providerChip');
-
-// Provider registry. Each provider exposes generate({prompt, seed, width, height}) -> {url, provider, ms}
-const providers = {
-  free: {
-    label: 'free image model (no key)',
-    async generate({ prompt, seed, width = 768, height = 768 }) {
-      const started = performance.now();
-      const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?width=${width}&height=${height}&seed=${seed}&nologo=true`;
-      await loadImage(url);
-      return { url, provider: 'free', ms: Math.round(performance.now() - started) };
-    }
-  },
-  // fal stays unavailable in a static page on purpose: the key must never reach the browser.
-  fal: {
-    label: 'fal Agent SDK (needs server key)',
-    async generate() {
-      throw new Error('fal is not configured on this deployment. Set FAL_KEY on the server in server.js and route requests through /api/agent.');
-    }
-  }
-};
-
-const activeProvider = providers.free;
-
-function loadImage(src) {
+function loadImage(prompt) {
   return new Promise((resolve, reject) => {
     const img = new Image();
-    img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error('image request failed'));
-    img.src = src;
+    img.referrerPolicy = 'no-referrer';
+    const seed = Math.floor(Math.random() * 1e6);
+    function finish(ok) {
+      clearTimeout(timer);
+      img.onload = img.onerror = null;
+      if (ok) return resolve(img);
+      img.removeAttribute('src');
+      reject(new Error('Image unavailable'));
+    }
+    const timer = setTimeout(() => finish(false), 20000);
+    img.onload = () => finish(img.naturalWidth > 0);
+    img.onerror = () => finish(false);
+    img.src = `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?width=768&height=768&seed=${seed}&nologo=true`;
   });
 }
 
@@ -163,14 +148,7 @@ function plan(request) {
 
   const prompt = [subject, ...styleBits].filter(Boolean).join(', ');
 
-  const steps = [
-    `Read the request as: ${editIntent ? 'edit an existing image' : 'create a new image'}${wantsVideo ? ', video wanted' : ''}.`,
-    `Wrote the shot brief: ${prompt}`,
-    'Called the image tool.',
-    'Checked the result before replying.'
-  ];
-
-  return { prompt, subject, editIntent, wantsVideo, steps };
+  return { prompt, subject, editIntent, wantsVideo };
 }
 
 function bubble(role, html) {
@@ -186,48 +164,59 @@ function escapeHtml(s) {
   return s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
-async function handle(request) {
+function editBrief(request) {
+  if (input.value.trim() && input.value !== request && !confirm('Replace your current draft?')) return;
+  input.value = request;
+  input.focus();
+}
+
+function handle(request) {
   bubble('user', escapeHtml(request));
   const p = plan(request);
-  const node = bubble('agent', `<div class="status">Planning the shot...</div><div class="plan">${p.steps.slice(0, 2).map((s, i) => `<div><b>${i + 1}.</b> ${escapeHtml(s)}</div>`).join('')}</div>`);
-  const body = node.querySelector('.bubble');
-
-  const seed = Math.floor(Math.random() * 1e6);
-  let result;
-  try {
-    result = await activeProvider.generate({ prompt: p.prompt, seed });
-  } catch (err) {
-    // one retry, because these endpoints fail transiently far more often than they fail permanently
+  const node = bubble('agent', `
+    <b>Shot prompt</b>
+    <div class="plan">${escapeHtml(p.prompt)}</div>
+    ${p.wantsVideo ? '<p>This tool can request a still frame only.</p>' : ''}
+    ${p.editIntent ? '<p>Generation creates a new image. It cannot modify an existing file.</p>' : ''}
+    <div class="actions">
+      <button type="button" class="edit">Edit brief</button>
+      <button type="button" class="generate">Generate still</button>
+    </div>
+    <p class="status">“Generate still” sends this prompt to Pollinations over the internet.</p>
+    <div class="art"></div>
+    <div role="status"></div>`);
+  const generate = node.querySelector('.generate');
+  const status = node.querySelector('[role="status"]');
+  const art = node.querySelector('.art');
+  node.querySelector('.edit').addEventListener('click', () => editBrief(request));
+  generate.addEventListener('click', async () => {
+    if (generate.getAttribute('aria-disabled') === 'true') return;
+    generate.setAttribute('aria-disabled', 'true');
+    status.className = 'status';
+    status.textContent = 'Requesting a still…';
     try {
-      result = await activeProvider.generate({ prompt: p.prompt, seed: seed + 1 });
-    } catch (err2) {
-      body.innerHTML = `<div class="err">The image tool failed twice: ${escapeHtml(err2.message)}. Nothing was generated and nothing was charged.</div>`;
-      return;
+      const image = await loadImage(p.prompt);
+      image.alt = 'Generated still for ' + p.subject;
+      art.replaceChildren(image);
+      status.textContent = `Image loaded · ${image.naturalWidth} × ${image.naturalHeight} px`;
+      generate.textContent = 'Generate another';
+    } catch {
+      status.className = 'err';
+      status.textContent = 'Image unavailable. Your plan is still here. Check your connection or try again later.';
+      generate.textContent = 'Retry still';
+    } finally {
+      generate.removeAttribute('aria-disabled');
     }
-  }
-
-  const notes = [];
-  if (p.wantsVideo) notes.push('You asked for video. This build only does stills, so I made a still frame you could animate from.');
-  if (p.editIntent) notes.push('You described an edit. This build generates from scratch rather than editing a supplied image.');
-  notes.push(`Generated in ${(result.ms / 1000).toFixed(1)}s with the ${activeProvider.label}.`);
-
-  body.innerHTML = `
-    <div class="plan">${p.steps.map((s, i) => `<div><b>${i + 1}.</b> ${escapeHtml(s)}</div>`).join('')}</div>
-    <div class="art">
-      <img src="${result.url}" alt="${escapeHtml(p.subject)}" loading="lazy" />
-      <div class="meta">Brief: ${escapeHtml(p.prompt)}</div>
-      <div class="meta">${notes.map(escapeHtml).join(' ')}</div>
-    </div>`;
-  chat.scrollTop = chat.scrollHeight;
+  });
 }
 
 form.addEventListener('submit', e => {
   e.preventDefault();
   const value = input.value.trim();
   if (!value) return;
+  handle(value);
   input.value = '';
-  send.disabled = true;
-  handle(value).finally(() => { send.disabled = false; input.focus(); });
+  input.focus();
 });
 
 const suggestions = [
@@ -240,7 +229,7 @@ suggestions.forEach(s => {
   const b = document.createElement('button');
   b.type = 'button';
   b.textContent = s;
-  b.addEventListener('click', () => { input.value = s; input.focus(); });
+  b.addEventListener('click', () => editBrief(s));
   sugg.appendChild(b);
 });
 </script>
